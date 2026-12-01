@@ -112,7 +112,8 @@ export function buildSplitEmail(
   const details = [
     { label: "Group", value: groupName },
     { label: "Total expense", value: formatCents(group.totalCents) },
-    { label: "Per head", value: formatCents(perHeadCents) },
+    // An average: people can be left out of an expense.
+    { label: "Avg share", value: formatCents(perHeadCents) },
     ...(repaidCents > 0 ? [{ label: "Repaid so far", value: formatCents(repaidCents) }] : []),
   ];
   const people = group.balances.map((balance) => ({

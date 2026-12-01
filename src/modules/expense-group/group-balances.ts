@@ -37,6 +37,11 @@ export interface MemberBalance {
   fundPutInCents: number;
   fundShareCents: number;
   fundHeldCents: number;
+  // When the fund's money is kept for the next trip: what of theirs is carried
+  // over (put in less their share, when that's more than nothing), and for the
+  // keeper, all that's carried over, which ends up with them.
+  fundCarriedCents: number;
+  fundKeepingCents: number;
   // > 0: others still owe them this much. < 0: they still owe this much.
   pendingCents: number;
 }
@@ -46,11 +51,21 @@ export interface MemberBalance {
 export interface GroupFund {
   holder: PersonRef;
   split: FundSplitRow[];
+  // Set when some of the fund's money is kept for the next trip: who keeps it,
+  // and whose leftover is carried over (everyone else is paid back).
+  keeper?: PersonRef | null;
+  carryIds?: bigint[];
 }
 
 // Where someone stands from the money alone, before any repayments.
 export const owedFromMoney = (balance: MemberBalance) =>
-  balance.paidCents - balance.shareCents + balance.fundPutInCents - balance.fundShareCents - balance.fundHeldCents;
+  balance.paidCents -
+  balance.shareCents +
+  balance.fundPutInCents -
+  balance.fundShareCents -
+  balance.fundHeldCents -
+  balance.fundCarriedCents +
+  balance.fundKeepingCents;
 
 export interface SuggestedTransfer {
   fromAdminUserId: bigint;
@@ -119,18 +134,105 @@ export function suggestTransfers(balances: MemberBalance[], fundHolderId: bigint
   return transfers;
 }
 
-// The most one person can repay another in a group: what's left on their row.
-// Anything else would change who the others pay.
+// A saved change to who gets paid: what `fromAdminUserId` was to pay
+// `insteadOfAdminUserId` (a suggested row) goes to `toAdminUserId`.
+export interface SettleReroute {
+  fromAdminUserId: bigint;
+  insteadOfAdminUserId: bigint;
+  toAdminUserId: bigint;
+}
+
+export interface PlannedTransfer extends SuggestedTransfer {
+  // Set on a row whose receiver was changed: who it was going to.
+  insteadOfAdminUserId?: bigint;
+  insteadOfName?: string;
+  // Set on a row that passes on what someone got over what they're owed.
+  passOn?: boolean;
+}
+
+// Who pays whom once the saved changes are applied. A changed row goes, in
+// full, to its new receiver; every other row stays as suggested. Then whoever
+// that leaves with more than they're owed pays the extra on to whoever is
+// still short, as a row at the end (or added to a row they already have to
+// that person). So in the end everyone gets exactly what they're owed. With no
+// changes it's just suggestTransfers. The app does the
+// same (groupSettlement.ts).
+export function planTransfers(
+  balances: MemberBalance[],
+  fundHolderId: bigint | null = null,
+  reroutes: SettleReroute[] = [],
+): PlannedTransfer[] {
+  const base = suggestTransfers(balances, fundHolderId);
+  const nameOf = new Map(balances.map((balance) => [balance.adminUserId, balance.name]));
+  const rows = new Map<string, PlannedTransfer>();
+  let changed = false;
+  for (const transfer of base) {
+    const reroute = reroutes.find(
+      (r) =>
+        r.fromAdminUserId === transfer.fromAdminUserId &&
+        r.insteadOfAdminUserId === transfer.toAdminUserId &&
+        r.toAdminUserId !== transfer.fromAdminUserId &&
+        nameOf.has(r.toAdminUserId),
+    );
+    const toId = reroute ? reroute.toAdminUserId : transfer.toAdminUserId;
+    const key = `${transfer.fromAdminUserId}-${toId}`;
+    let row = rows.get(key);
+    if (row) {
+      row.amountCents += transfer.amountCents;
+    } else {
+      row = { ...transfer, toAdminUserId: toId, toName: nameOf.get(toId) ?? transfer.toName };
+      rows.set(key, row);
+    }
+    if (reroute) {
+      changed = true;
+      row.insteadOfAdminUserId ??= transfer.toAdminUserId;
+      row.insteadOfName ??= transfer.toName;
+    }
+  }
+  if (!changed) return base;
+
+  // What each person still has to get (+) or pay (-) after the rows above.
+  const left = new Map(balances.map((balance) => [balance.adminUserId, balance.pendingCents]));
+  for (const row of rows.values()) {
+    left.set(row.toAdminUserId, (left.get(row.toAdminUserId) ?? 0) - row.amountCents);
+    left.set(row.fromAdminUserId, (left.get(row.fromAdminUserId) ?? 0) + row.amountCents);
+  }
+  const rest = balances.map((balance) => ({ ...balance, pendingCents: left.get(balance.adminUserId) ?? 0 }));
+  for (const extra of suggestTransfers(rest, fundHolderId)) {
+    const key = `${extra.fromAdminUserId}-${extra.toAdminUserId}`;
+    const row = rows.get(key);
+    if (row) row.amountCents += extra.amountCents;
+    else rows.set(key, { ...extra, passOn: true });
+  }
+  return [...rows.values()];
+}
+
+// The most one person can repay another in a group: what's left on their row
+// (with any saved changes to who gets paid). Anything else would change who
+// the others pay.
 export function maxRepaymentCents(
   balances: MemberBalance[],
   fromId: bigint,
   toId: bigint,
   fundHolderId: bigint | null = null,
+  reroutes: SettleReroute[] = [],
 ) {
-  const row = suggestTransfers(balances, fundHolderId).find(
+  const row = planTransfers(balances, fundHolderId, reroutes).find(
     (transfer) => transfer.fromAdminUserId === fromId && transfer.toAdminUserId === toId,
   );
   return row?.amountCents ?? 0;
+}
+
+// The most someone can pay a receiver they pick themselves, instead of the
+// suggested one: anything they still owe in all, to anyone still owed. Whatever
+// is over what the receiver is owed, the receiver then owes and pays on to
+// whoever is still short, so in the end nobody gets more than they're owed.
+export function maxPairRepaymentCents(balances: MemberBalance[], fromId: bigint, toId: bigint) {
+  if (fromId === toId) return 0;
+  const from = balances.find((balance) => balance.adminUserId === fromId);
+  const to = balances.find((balance) => balance.adminUserId === toId);
+  if (!from || !to || from.pendingCents >= 0 || to.pendingCents <= 0) return 0;
+  return -from.pendingCents;
 }
 
 // Worked out here rather than in the browser because expenses are private:
@@ -158,6 +260,8 @@ export function summarizeGroup(
         fundPutInCents: 0,
         fundShareCents: 0,
         fundHeldCents: 0,
+        fundCarriedCents: 0,
+        fundKeepingCents: 0,
         pendingCents: 0,
       };
       byId.set(person.id, balance);
@@ -194,6 +298,26 @@ export function summarizeGroup(
     const cents = toCents(settlement.amount);
     entry(settlement.fromAdminUser).sentCents += cents;
     entry(settlement.toAdminUser).receivedCents += cents;
+  }
+
+  // Kept for the next trip: the people carrying over aren't paid back their
+  // unspent part, and all of it ends up with the keeper. Each carries only
+  // what's still coming to them (their leftover, less anything they owe or
+  // have already been paid back), so nothing they owe is kept. The holder's
+  // own part counts in full: they already hold it. Everyone else is paid back
+  // as usual, and the holder still settles with everyone.
+  if (fund?.keeper && fund.split.length > 0) {
+    const carrying = new Set(fund.carryIds ?? []);
+    let keptCents = 0;
+    for (const row of fund.split) {
+      if (!carrying.has(row.adminUserId)) continue;
+      const balance = entry({ id: row.adminUserId, name: row.name, email: null });
+      const stillDue = owedFromMoney(balance) + balance.sentCents - balance.receivedCents + balance.fundHeldCents;
+      const carried = Math.min(Math.max(0, row.putInCents - row.shareCents), Math.max(0, stillDue));
+      balance.fundCarriedCents += carried;
+      keptCents += carried;
+    }
+    entry(fund.keeper).fundKeepingCents += keptCents;
   }
 
   const balances = Array.from(byId.values());

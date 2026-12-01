@@ -326,11 +326,37 @@ model ExpenseGroup {
   // when a super admin makes a group they aren't in — then any member can.
   createdByAdminUserId BigInt? @map("created_by_admin_user_id")
 
+  // A monthly group (a flat's rent and groceries): dated to one calendar month,
+  // and "Start next month" makes the next one with the same people. Optional so
+  // groups made before this read as not monthly.
+  monthly       Boolean? @map("monthly")
+  // Next month's group is made on its own once this month is over, the next
+  // time one of its people opens the app (runDueMonthlyGroups).
+  autoNextMonth Boolean? @map("auto_next_month")
+  // Set when next month's group is made from this one: claimed first, so it's
+  // only ever made once.
+  rolledOverAt     DateTime? @map("rolled_over_at")
+  nextMonthGroupId BigInt?   @map("next_month_group_id")
+
   // Set on the group made for a shared fund: the trip the fund pays for. Its
   // settle-up then covers both money spent from the fund and expenses people
   // paid themselves. One group per fund (enforced in code).
   fundGoalId BigInt?      @map("fund_goal_id")
   fundGoal   SavingsGoal? @relation("GroupFund", fields: [fundGoalId], references: [id])
+
+  // Changes to who gets paid while settling up: the suggested row from one
+  // person to another goes to someone else instead. Whoever then gets more
+  // than they're owed passes the extra on (planTransfers in group-balances.ts).
+  settleReroutes SettleReroute[] @map("settle_reroutes")
+
+  // A trip paid from a shared fund can keep some people's leftover fund money
+  // for the next trip instead of paying it back: this person keeps it, and
+  // these are the people whose unspent part is carried over as their credit
+  // (see summarizeGroup). Everyone else is paid back as usual.
+  fundKeptByAdminUserId BigInt?  @map("fund_kept_by_admin_user_id")
+  fundCarryAdminUserIds BigInt[] @map("fund_carry_admin_user_ids")
+  // The next trip's fund, made from the money kept ("Start next trip's fund").
+  nextFundGoalId        BigInt? @map("next_fund_goal_id")
 
   expenses    Expense[]
   settlements ExpenseGroupSettlement[]
@@ -338,6 +364,14 @@ model ExpenseGroup {
 
   @@index([fundGoalId])
   @@map("expense_groups")
+}
+
+// One changed row in a group's settle-up: what `fromAdminUserId` was to pay
+// `insteadOfAdminUserId` goes to `toAdminUserId`.
+type SettleReroute {
+  fromAdminUserId      BigInt @map("from_admin_user_id")
+  insteadOfAdminUserId BigInt @map("instead_of_admin_user_id")
+  toAdminUserId        BigInt @map("to_admin_user_id")
 }
 
 // The people on a trip/event ("Goa Trip 2026": Girish, Ravi, Asha). An

@@ -14,6 +14,8 @@ const balance = (adminUserId: bigint, name: string, paidCents: number, shareCent
   fundPutInCents: 0,
   fundShareCents: 0,
   fundHeldCents: 0,
+  fundCarriedCents: 0,
+  fundKeepingCents: 0,
   pendingCents: paidCents - shareCents + sentCents - receivedCents,
 });
 
@@ -30,7 +32,7 @@ test("it gives the group, the total and the per head amount", () => {
   assert.ok(email.textBody?.includes("Ravi Kumar shared the group's split-up."));
   assert.ok(email.textBody?.includes("Group: Goa Trip"));
   assert.ok(email.textBody?.includes("Total expense: ₹1,200"));
-  assert.ok(email.textBody?.includes("Per head: ₹400"));
+  assert.ok(email.textBody?.includes("Avg share: ₹400"));
 });
 
 test("it shows who paid how much, their final share and their balance", () => {
@@ -60,7 +62,7 @@ test("repayments are shown, so the balances add up", () => {
     asha,
     "Deeksha",
   );
-  assert.ok(textBody?.includes("Per head: ₹364.25"));
+  assert.ok(textBody?.includes("Avg share: ₹364.25"));
   assert.ok(textBody?.includes("Repaid so far: ₹364.25"));
   assert.ok(textBody?.includes("Deeksha: Paid ₹1,457, Final share ₹364.25, Gets ₹728.50"));
   assert.ok(textBody?.includes("Girish: Paid ₹0, Final share ₹364.25, Settled"));

@@ -89,3 +89,72 @@ test("an overspent fund leaves its keeper owed the difference", () => {
   assert.equal(asha_.pendingCents, 10000);
   assert.equal(balances.find((b) => b.name === "Ravi")!.pendingCents, -10000);
 });
+
+test("only the people carrying over keep their fund money for the next trip", () => {
+  // As above (600 left with Asha, 200 of it each person's). Asha and Ravi keep
+  // theirs for the next trip, with Ravi; Meena takes hers back.
+  const fund = {
+    holder: asha,
+    keeper: ravi,
+    carryIds: [1n, 2n],
+    split: [
+      { adminUserId: 1n, name: "Asha", putInCents: 100000, shareCents: 80000, balanceCents: 20000 },
+      { adminUserId: 2n, name: "Ravi", putInCents: 100000, shareCents: 80000, balanceCents: 20000 },
+      { adminUserId: 3n, name: "meena@example.com", putInCents: 100000, shareCents: 80000, balanceCents: 20000 },
+    ],
+  };
+  const { balances, fundHolderId } = summarizeGroup(
+    [
+      split("300.00", ravi, [[ravi, "150.00"], [meena, "150.00"]]),
+      { ...split("2400.00", asha, []), savingsGoal: { kind: "fund" } },
+    ],
+    [],
+    fund,
+  );
+  const byName = Object.fromEntries(balances.map((b) => [b.name, b]));
+  // Asha hands over all 600: 400 to keep, 200 back to Meena.
+  assert.equal(byName["Asha"].pendingCents, -60000);
+  // Ravi gets the 400 to keep, plus 150 from Meena for dinner.
+  assert.equal(byName["Ravi"].fundKeepingCents, 40000);
+  assert.equal(byName["Ravi"].pendingCents, 55000);
+  // Meena gets her 200 back, less the 150 she owes Ravi.
+  assert.equal(byName["meena@example.com"].pendingCents, 5000);
+  assert.equal(byName["meena@example.com"].fundCarriedCents, 0);
+  assert.equal(byName["Asha"].fundCarriedCents, 20000);
+  // The holder still settles with everyone.
+  assert.equal(fundHolderId, 1n);
+  assert.equal(balances.reduce((sum, b) => sum + b.pendingCents, 0), 0);
+});
+
+test("someone carries over only the fund money still coming to them", () => {
+  // As above, but Meena keeps hers too: of her 200, 150 goes on the dinner she
+  // owes Ravi for, so only 50 is still coming to her and only that is kept.
+  const fund = {
+    holder: asha,
+    keeper: ravi,
+    carryIds: [1n, 2n, 3n],
+    split: [
+      { adminUserId: 1n, name: "Asha", putInCents: 100000, shareCents: 80000, balanceCents: 20000 },
+      { adminUserId: 2n, name: "Ravi", putInCents: 100000, shareCents: 80000, balanceCents: 20000 },
+      { adminUserId: 3n, name: "meena@example.com", putInCents: 100000, shareCents: 80000, balanceCents: 20000 },
+    ],
+  };
+  const { balances } = summarizeGroup(
+    [
+      split("300.00", ravi, [[ravi, "150.00"], [meena, "150.00"]]),
+      { ...split("2400.00", asha, []), savingsGoal: { kind: "fund" } },
+    ],
+    [],
+    fund,
+  );
+  const byName = Object.fromEntries(balances.map((b) => [b.name, b]));
+  assert.equal(byName["Asha"].fundCarriedCents, 20000);
+  assert.equal(byName["Ravi"].fundCarriedCents, 20000);
+  assert.equal(byName["meena@example.com"].fundCarriedCents, 5000);
+  assert.equal(byName["Ravi"].fundKeepingCents, 45000);
+  // Meena is square; Asha hands over all 600 and Ravi ends with 450 + 150.
+  assert.equal(byName["meena@example.com"].pendingCents, 0);
+  assert.equal(byName["Asha"].pendingCents, -60000);
+  assert.equal(byName["Ravi"].pendingCents, 60000);
+  assert.equal(balances.reduce((sum, b) => sum + b.pendingCents, 0), 0);
+});

@@ -12,6 +12,10 @@ import {
   sendSplitEmailHandler,
   setExpenseGroupClosedHandler,
   setExpenseGroupSettlingHandler,
+  setSettleRerouteHandler,
+  setFundKeptHandler,
+  startNextFundHandler,
+  startNextMonthHandler,
   updateExpenseGroupHandler,
 } from "./expense-group.controller";
 
@@ -49,6 +53,30 @@ expenseGroupAdminRouter.put(
   requireAdminAuth,
   requireExpenseAccess,
   asyncHandler(setExpenseGroupSettlingHandler),
+);
+expenseGroupAdminRouter.put(
+  "/:id/fund-kept",
+  requireAdminAuth,
+  requireExpenseAccess,
+  asyncHandler(setFundKeptHandler),
+);
+expenseGroupAdminRouter.post(
+  "/:id/next-fund",
+  requireAdminAuth,
+  requireExpenseAccess,
+  asyncHandler(startNextFundHandler),
+);
+expenseGroupAdminRouter.put(
+  "/:id/reroute",
+  requireAdminAuth,
+  requireExpenseAccess,
+  asyncHandler(setSettleRerouteHandler),
+);
+expenseGroupAdminRouter.post(
+  "/:id/next-month",
+  requireAdminAuth,
+  requireExpenseAccess,
+  asyncHandler(startNextMonthHandler),
 );
 expenseGroupAdminRouter.post(
   "/:id/split-email",

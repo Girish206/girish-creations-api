@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mayRecordRepayment } from "./expense-group.service";
-import { maxRepaymentCents, suggestTransfers, type MemberBalance } from "./group-balances";
+import { maxPairRepaymentCents, maxRepaymentCents, planTransfers, suggestTransfers, type MemberBalance } from "./group-balances";
 
 const balance = (adminUserId: bigint, pendingCents: number): MemberBalance => ({
   adminUserId,
@@ -13,6 +13,8 @@ const balance = (adminUserId: bigint, pendingCents: number): MemberBalance => ({
   fundPutInCents: 0,
   fundShareCents: 0,
   fundHeldCents: 0,
+  fundCarriedCents: 0,
+  fundKeepingCents: 0,
   pendingCents,
 });
 
@@ -39,6 +41,8 @@ const person = (adminUserId: bigint, paidCents: number, shareCents: number): Mem
   fundPutInCents: 0,
   fundShareCents: 0,
   fundHeldCents: 0,
+  fundCarriedCents: 0,
+  fundKeepingCents: 0,
   pendingCents: paidCents - shareCents,
 });
 const trip = () => [
@@ -147,4 +151,52 @@ test("with a fund, everyone pays or is paid by whoever keeps it", () => {
     [DEEKSHA, GIRISH, 50000],
     [DEEKSHA, MAHESH, 20000],
   ]);
+});
+
+test("a payer can pay anyone still owed, up to all they owe; the extra is passed on", () => {
+  // 1 owes 500, 2 owes 200; 3 is owed 300, 4 is owed 400.
+  const balances = [balance(1n, -500), balance(2n, -200), balance(3n, 300), balance(4n, 400)];
+  assert.equal(maxPairRepaymentCents(balances, 1n, 4n), 500);
+  assert.equal(maxPairRepaymentCents(balances, 2n, 3n), 200);
+  assert.equal(maxPairRepaymentCents(balances, 1n, 3n), 500);
+  // The wrong way round, two people who both owe, or the same person: nothing.
+  assert.equal(maxPairRepaymentCents(balances, 3n, 1n), 0);
+  assert.equal(maxPairRepaymentCents(balances, 1n, 2n), 0);
+  assert.equal(maxPairRepaymentCents(balances, 1n, 1n), 0);
+  assert.equal(maxPairRepaymentCents(balances, 9n, 3n), 0);
+});
+
+test("a changed row goes in full to its new receiver, who passes on what's over", () => {
+  // 1 owes 1000 and 4 owes 500; 2 is owed 1000 and 3 is owed 500.
+  // Suggested: 1→2 1000, 4→3 500. Changing 1→2 to go to 3 instead:
+  const balances = [balance(1n, -1000), balance(2n, 1000), balance(3n, 500), balance(4n, -500)];
+  const reroutes = [{ fromAdminUserId: 1n, insteadOfAdminUserId: 2n, toAdminUserId: 3n }];
+  const plan = planTransfers(balances, null, reroutes);
+  assert.deepEqual(
+    plan.map((t) => [t.fromAdminUserId, t.toAdminUserId, t.amountCents]),
+    [
+      [1n, 3n, 1000],
+      [4n, 3n, 500],
+      [3n, 2n, 1000],
+    ],
+  );
+  assert.equal(plan[0].insteadOfAdminUserId, 2n);
+  assert.equal(plan[2].passOn, true);
+  assert.equal(maxRepaymentCents(balances, 3n, 2n, null, reroutes), 1000);
+  // In the end everyone gets exactly what they're owed.
+  const net = new Map<bigint, number>();
+  for (const t of plan) {
+    net.set(t.toAdminUserId, (net.get(t.toAdminUserId) ?? 0) + t.amountCents);
+    net.set(t.fromAdminUserId, (net.get(t.fromAdminUserId) ?? 0) - t.amountCents);
+  }
+  for (const b of balances) assert.equal(net.get(b.adminUserId) ?? 0, b.pendingCents);
+});
+
+test("with no saved changes, or stale ones, the plan is the suggestion", () => {
+  const balances = [balance(1n, -500), balance(2n, 300), balance(3n, 200)];
+  assert.deepEqual(planTransfers(balances), suggestTransfers(balances));
+  assert.deepEqual(
+    planTransfers(balances, null, [{ fromAdminUserId: 9n, insteadOfAdminUserId: 2n, toAdminUserId: 3n }]),
+    suggestTransfers(balances),
+  );
 });

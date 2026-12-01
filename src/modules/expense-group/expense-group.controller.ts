@@ -11,7 +11,10 @@ function requestingAdmin(req: Request) {
 }
 
 export async function listExpenseGroupsHandler(req: Request, res: Response) {
-  const items = await expenseGroupService.listExpenseGroups(requestingAdmin(req));
+  const admin = requestingAdmin(req);
+  // Monthly groups that start themselves: this month's is made first, so it's listed.
+  await expenseGroupService.runDueMonthlyGroups(admin);
+  const items = await expenseGroupService.listExpenseGroups(admin);
   res.json({ data: items });
 }
 
@@ -20,7 +23,15 @@ const groupSchema = z.object({
   startDate: dateSchema.nullable().optional(),
   endDate: dateSchema.nullable().optional(),
   memberAdminUserIds: z.array(z.coerce.bigint()).optional(),
+  monthly: z.boolean().optional(),
+  autoNextMonth: z.boolean().optional(),
 });
+
+export async function startNextMonthHandler(req: Request, res: Response) {
+  const id = parseId(req.params.id);
+  const next = await expenseGroupService.startNextMonth(id, requestingAdmin(req));
+  res.status(201).json({ data: next });
+}
 
 export async function createExpenseGroupHandler(req: Request, res: Response) {
   const input = groupSchema.parse(req.body);
@@ -56,6 +67,40 @@ export async function setExpenseGroupSettlingHandler(req: Request, res: Response
   const id = parseId(req.params.id);
   const { settling } = settlingSchema.parse(req.body);
   const updated = await expenseGroupService.setExpenseGroupSettling(id, settling, requestingAdmin(req));
+  res.json({ data: updated });
+}
+
+const fundKeptSchema = z.object({
+  keeperAdminUserId: z.coerce.bigint().nullable(),
+  carryAdminUserIds: z.array(z.coerce.bigint()).default([]),
+});
+
+export async function setFundKeptHandler(req: Request, res: Response) {
+  const id = parseId(req.params.id);
+  const { keeperAdminUserId, carryAdminUserIds } = fundKeptSchema.parse(req.body);
+  const updated = await expenseGroupService.setFundKept(id, keeperAdminUserId, carryAdminUserIds, requestingAdmin(req));
+  res.json({ data: updated });
+}
+
+const nextFundSchema = z.object({ name: z.string().trim().min(1).max(120) });
+
+export async function startNextFundHandler(req: Request, res: Response) {
+  const id = parseId(req.params.id);
+  const { name } = nextFundSchema.parse(req.body);
+  const updated = await expenseGroupService.startNextFund(id, name, requestingAdmin(req));
+  res.json({ data: updated });
+}
+
+const rerouteSchema = z.object({
+  fromAdminUserId: z.coerce.bigint(),
+  insteadOfAdminUserId: z.coerce.bigint(),
+  toAdminUserId: z.coerce.bigint().nullable(),
+});
+
+export async function setSettleRerouteHandler(req: Request, res: Response) {
+  const id = parseId(req.params.id);
+  const change = rerouteSchema.parse(req.body);
+  const updated = await expenseGroupService.setSettleReroute(id, change, requestingAdmin(req));
   res.json({ data: updated });
 }
 
