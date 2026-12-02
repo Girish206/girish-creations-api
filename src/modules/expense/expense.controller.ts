@@ -62,6 +62,18 @@ const expenseSchema = z.object({
   splitShares: z
     .array(z.object({ adminUserId: z.coerce.bigint(), shareAmount: shareAmountSchema }))
     .optional(),
+  // The bill's lines (a record only; they needn't add up to the amount,
+  // as tax and discounts often sit outside them).
+  items: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(100),
+        quantity: z.string().trim().max(20).nullable().optional(),
+        amount: shareAmountSchema,
+      }),
+    )
+    .max(200)
+    .optional(),
   originalCurrency: z.string().trim().max(3).nullable().optional(),
   originalAmount: z.coerce.string().trim().nullable().optional(),
   exchangeRate: z.coerce.string().trim().nullable().optional(),

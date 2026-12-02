@@ -26,6 +26,7 @@ import { recurringAdminRouter } from "../modules/recurring/recurring.routes";
 import { incomeAdminRouter } from "../modules/income/income.routes";
 import { savingsGoalAdminRouter } from "../modules/savings-goal/savings-goal.routes";
 import { activityAdminRouter } from "../modules/activity/activity.routes";
+import { releaseNoteAdminRouter } from "../modules/release-note/release-note.routes";
 
 // Read-only portfolio endpoints. Each handler reads the portfolio a request
 // is about from req.portfolioProfileId, so the same router serves a visitor
@@ -82,3 +83,5 @@ adminRouter.use("/expense-activity", activityAdminRouter);
 adminRouter.use("/expense-budgets", budgetAdminRouter);
 adminRouter.use("/recurring-expenses", recurringAdminRouter);
 adminRouter.use("/incomes", incomeAdminRouter);
+// Pocket's "What's new" notes.
+adminRouter.use("/release-notes", releaseNoteAdminRouter);

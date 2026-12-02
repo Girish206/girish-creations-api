@@ -358,6 +358,16 @@ async function groupForFund(savingsGoalId: bigint | null, expenseGroupId: bigint
   return expenseGroupId;
 }
 
+export interface ExpenseItemInput {
+  name: string;
+  quantity?: string | null;
+  amount: string;
+}
+
+// Stored as given, an empty quantity as none.
+const itemsData = (items: ExpenseItemInput[]) =>
+  items.map((item) => ({ name: item.name, quantity: item.quantity?.trim() || null, amount: item.amount }));
+
 export interface ExpenseInput {
   amount: string;
   date: string;
@@ -379,6 +389,8 @@ export interface ExpenseInput {
   foreign?: ForeignAmount | null;
   // Set when a recurring expense adds it (server side only).
   recurringExpenseId?: bigint | null;
+  // The bill's lines; undefined leaves them as they are on update.
+  items?: ExpenseItemInput[];
 }
 
 // What an expense's split should become: undefined when it isn't changing.
@@ -443,6 +455,7 @@ export async function createExpense(given: ExpenseInput, admin: RequestingAdmin)
       expenseGroupId: input.expenseGroupId ?? null,
       ...foreignData(input.foreign),
       recurringExpenseId: input.recurringExpenseId ?? null,
+      items: itemsData(input.items ?? []),
     },
   });
 
@@ -546,6 +559,7 @@ export async function updateExpense(id: bigint, given: Partial<ExpenseInput>, ad
       savingsGoalId: input.savingsGoalId !== undefined ? input.savingsGoalId : undefined,
       expenseGroupId: input.expenseGroupId !== undefined ? input.expenseGroupId : undefined,
       ...(input.foreign !== undefined ? foreignData(input.foreign) : {}),
+      ...(input.items !== undefined ? { items: { set: itemsData(input.items) } } : {}),
     },
   });
 

@@ -460,6 +460,10 @@ model Expense {
 
   splitParticipants ExpenseSplitParticipant[]
 
+  // What was bought, line by line: read off a scanned bill or typed in.
+  // Only a record: `amount` is still what was paid and what's split.
+  items ExpenseItem[]
+
   @@index([categoryId])
   @@index([paidByAdminUserId])
   @@index([savingsGoalId])
@@ -470,6 +474,13 @@ model Expense {
 
 // A monthly limit someone sets on their own spending in a category. Their
 // spending is their share of each expense (all of it when not split).
+// One line of an expense's bill.
+type ExpenseItem {
+  name     String
+  quantity String?
+  amount   String
+}
+
 model CategoryBudget {
   id               BigInt   @id @default(0) @map("_id")
   ownerAdminUserId BigInt   @map("owner_admin_user_id")
@@ -662,4 +673,25 @@ model StoredFile {
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@map("files")
+}
+
+// Pocket's "What's new" notes, written by a super admin in the app and shown
+// to everyone once (then any time from the menu). Each device remembers the
+// newest id it has shown, so a new note pops up on its own; editing one
+// doesn't show it again.
+model ReleaseNote {
+  id          BigInt   @id @default(0) @map("_id")
+  // "YYYY-MM-DD", the date shown on it.
+  date        String
+  // e.g. "1.10.0"; none for a live (web) update.
+  version     String?
+  // [{ kind: "new" | "improved" | "fixed", title, text }], in order; text may be "".
+  items       Json
+  // Drafts are seen only by super admins, until published.
+  isPublished Boolean  @default(true) @map("is_published")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([date])
+  @@map("release_notes")
 }
