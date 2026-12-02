@@ -6,6 +6,10 @@ import { GENERAL_CATEGORIES } from "./general-categories";
 // re-run: names that already exist (compared case-insensitively) are
 // skipped, so categories added or renamed by hand stay.
 //   npm run seed:categories
+// Add --dry-run to only list what it would add:
+//   npm run seed:categories -- --dry-run
+const dryRun = process.argv.includes("--dry-run");
+
 async function main() {
   const existing = await prisma.expenseCategory.findMany({
     // Shared ones only (no owner; older rows have no owner field at all).
@@ -14,6 +18,10 @@ async function main() {
   const taken = new Set(existing.map((c) => c.name.trim().toLowerCase()));
   const toAdd = GENERAL_CATEGORIES.filter(({ name }) => !taken.has(name.toLowerCase()));
 
+  if (dryRun) {
+    console.log(`Would add ${toAdd.length}: ${toAdd.map(({ name }) => name).join(", ")}`);
+    return;
+  }
   if (toAdd.length > 0) {
     await prisma.expenseCategory.createMany({
       data: toAdd.map(({ name, icon }) => ({ name, iconType: "icon", icon })),
