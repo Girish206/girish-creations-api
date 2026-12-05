@@ -9,7 +9,7 @@ function required(name: string): string {
 }
 
 export const env = {
-  port: Number(process.env.PORT ?? 4000),
+  port: Number(process.env.PORT ?? 4100),
   databaseUrl: required("DATABASE_URL"),
   jwtSecret: required("JWT_SECRET"),
   // Access tokens are short-lived; the app swaps its refresh token for a new
