@@ -9,8 +9,7 @@
 // file), so that script never folds it away again.
 const LIST: { name: string; icon: string; from?: string[] }[] = [
   // Food
-  { name: "Food & Dining", icon: "fa-utensils", from: ["Dining Out"] },
-  { name: "Food Delivery", icon: "fa-bowl-food" },
+  { name: "Food & Dining", icon: "fa-utensils", from: ["Dining Out", "Food Delivery"] },
   { name: "Snacks & Beverages", icon: "fa-cookie-bite" },
   { name: "Coffee & Tea", icon: "fa-mug-hot" },
   { name: "Alcohol & Drinks", icon: "fa-wine-glass" },
@@ -19,6 +18,7 @@ const LIST: { name: string; icon: string; from?: string[] }[] = [
   { name: "Milk & Dairy", icon: "fa-cow" },
   { name: "Meat & Fish", icon: "fa-drumstick-bite" },
   { name: "Bakery", icon: "fa-bread-slice" },
+  { name: "Desserts & Ice Cream", icon: "fa-ice-cream" },
 
   // Home
   { name: "Housing", icon: "fa-house" },
@@ -113,6 +113,7 @@ const LIST: { name: string; icon: string; from?: string[] }[] = [
   { name: "Festivals & Celebrations", icon: "fa-champagne-glasses" },
   { name: "Weddings & Functions", icon: "fa-ring" },
   { name: "Religious & Pooja", icon: "fa-place-of-worship" },
+  { name: "Flowers", icon: "fa-leaf" },
 
   // Money
   { name: "Insurance", icon: "fa-shield-heart" },
@@ -124,6 +125,8 @@ const LIST: { name: string; icon: string; from?: string[] }[] = [
   { name: "Home Loan EMI", icon: "fa-house-chimney" },
   { name: "Vehicle Loan EMI", icon: "fa-car-side" },
   { name: "Personal Loan EMI", icon: "fa-hand-holding-dollar" },
+  { name: "Education Loan EMI", icon: "fa-user-graduate" },
+  { name: "ATM Withdrawal", icon: "fa-money-bill-wave" },
   { name: "Investments", icon: "fa-chart-line" },
   { name: "Gold & Silver", icon: "fa-coins" },
   { name: "Taxes & Fees", icon: "fa-file-invoice-dollar", from: ["Taxes"] },
@@ -135,6 +138,7 @@ const LIST: { name: string; icon: string; from?: string[] }[] = [
   // Everything else
   { name: "Work", icon: "fa-briefcase", from: ["Office & Work Expenses"] },
   { name: "Office Supplies", icon: "fa-paperclip" },
+  { name: "Printing & Photocopy", icon: "fa-print" },
   { name: "Courier & Postage", icon: "fa-truck-fast" },
   { name: "Moving & Shifting", icon: "fa-truck-moving" },
   { name: "Smoking & Tobacco", icon: "fa-smoking" },
