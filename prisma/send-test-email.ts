@@ -29,7 +29,7 @@ async function main() {
     const emails = [
         // A made-up code: nothing is stored, so it can't sign anyone in.
         buildCodeEmail({ address: to }, "123456", "login"),
-        buildWelcomeEmail(account, env.adminSignInUrl),
+        buildWelcomeEmail(account, env.pocketUrl),
     ];
     for (const email of emails) {
         const requestId = await sendEmail({

@@ -107,7 +107,7 @@ export async function sendNotices(
     const recipients = await noticeRecipients(ids, exceptId);
     const messages = recipients.flatMap((recipient) => {
       const notice = noticeFor(recipient);
-      return notice ? [buildNoticeEmail(notice, recipient, env.adminSignInUrl)] : [];
+      return notice ? [buildNoticeEmail(notice, recipient, env.pocketUrl)] : [];
     });
     const results = await Promise.allSettled(messages.map((message) => sendEmail(message)));
     for (const result of results) {

@@ -804,7 +804,7 @@ export async function sendSplitEmail(id: bigint, admin: RequestingAdmin, images:
     transfers: planTransfers(summary.balances, summary.fundHolderId, group.settleReroutes),
   };
   const results = await Promise.allSettled(
-    recipients.map((recipient) => sendEmail(buildSplitEmail(emailGroup, recipient, sentBy, env.adminSignInUrl, images))),
+    recipients.map((recipient) => sendEmail(buildSplitEmail(emailGroup, recipient, sentBy, env.pocketUrl, images))),
   );
   const failed = results.flatMap((result) => (result.status === "rejected" ? [result.reason as unknown] : []));
   for (const error of failed) {

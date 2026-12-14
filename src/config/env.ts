@@ -27,6 +27,8 @@ export const env = {
   // Pocket's live-update manifest, named on every reply as X-App-Build
   // (middleware/appBuild.ts) so the Android app knows when to update.
   appUpdateUrl: process.env.APP_UPDATE_URL?.trim() || "https://gc-pocket.vercel.app/app-update/latest.json",
-  // Where the sign-in links in emails go.
+  // Where Pocket's emails link to: the Pocket app, not the Girish Creations admin.
+  pocketUrl: process.env.POCKET_URL?.trim() || "https://gc-pocket.vercel.app",
+  // The same in Girish Creations' own emails (a portfolio-only account's welcome).
   adminSignInUrl: process.env.ADMIN_SIGN_IN_URL?.trim() || "https://girish-creations.vercel.app/admin",
 };

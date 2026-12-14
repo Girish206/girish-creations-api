@@ -1,6 +1,7 @@
 import type { AdminUser } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { env } from "../../config/env";
+import { hasPocketAccess } from "../../middleware/auth";
 import { EmailError, isEmailEnabled, sendEmail } from "../../lib/email";
 import { prisma } from "../../lib/prisma";
 import { BadRequestError, ConflictError, ForbiddenError, HttpError, NotFoundError } from "../../utils/httpError";
@@ -533,7 +534,8 @@ export async function sendWelcomeEmail(id: bigint, actor: ActingAdmin) {
   }
 
   try {
-    await sendEmail(buildWelcomeEmail({ ...account, email: account.email! }, env.adminSignInUrl));
+    const signInUrl = hasPocketAccess(account) ? env.pocketUrl : env.adminSignInUrl;
+    await sendEmail(buildWelcomeEmail({ ...account, email: account.email! }, signInUrl));
   } catch (error) {
     const reason = error instanceof EmailError ? `${error.code}: ${error.message}` : error;
     console.error("Couldn't send a welcome email:", reason);
@@ -562,6 +564,7 @@ export async function deleteAdminUser(id: bigint, actor: ActingAdmin, permanent 
       );
     }
     await prisma.adminUser.delete({ where: { id } });
+    await prisma.pushDevice.deleteMany({ where: { adminUserId: id } });
     return;
   }
   // Soft-delete: deactivate rather than remove the row, since expenses/
@@ -734,6 +737,7 @@ export async function mergeAdminUser(sourceId: bigint, targetId: bigint, actor: 
     },
     { timeout: 30_000, maxWait: 10_000 },
   );
+  await prisma.pushDevice.deleteMany({ where: { adminUserId: sourceId } });
 
   const nameOf = await namesOf([actor.id]);
   await logActivity({

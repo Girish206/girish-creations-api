@@ -660,6 +660,22 @@ model ActivityLog {
   @@map("activity_logs")
 }
 
+// A phone with the Pocket app, signed in: where this account's notifications
+// are pushed (activity/push-devices.ts). The id is the phone's Firebase
+// token. No relation to AdminUser, so these never count as records keeping
+// an account.
+model PushDevice {
+  id             String   @id @map("_id")
+  adminUserId    BigInt   @map("admin_user_id")
+  // The account's sessionVersion when it registered: once that moves on,
+  // this phone is signed out and gets nothing.
+  sessionVersion Int      @map("session_version")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([adminUserId])
+  @@map("push_devices")
+}
+
 // Uploaded images (profile picture, signature, project images) stored in
 // the database itself as binary, served by GET /api/files/:id. Records that
 // reference one hold its "/api/files/<id>" path rather than a FK, so the

@@ -6,6 +6,7 @@ import { canSeeExpense } from "../expense/expense.service";
 import { assertGroupAccess } from "../expense-group/expense-group.service";
 import { assertGoalAccess } from "../savings-goal/savings-goal.service";
 import * as activityService from "./activity.service";
+import { registerDevice, removeDevice } from "./push-devices";
 
 const querySchema = z.object({
   expenseId: z.coerce.bigint().optional(),
@@ -42,6 +43,19 @@ export async function listNotificationsHandler(req: Request, res: Response) {
 
 export async function markNotificationsSeenHandler(req: Request, res: Response) {
   await activityService.markNotificationsSeen(BigInt(req.admin!.sub));
+  res.status(204).send();
+}
+
+const deviceSchema = z.object({ token: z.string().min(1).max(1000) });
+
+export async function registerDeviceHandler(req: Request, res: Response) {
+  const { token } = deviceSchema.parse(req.body);
+  res.json({ data: await registerDevice(BigInt(req.admin!.sub), req.admin!.sv ?? 0, token) });
+}
+
+export async function removeDeviceHandler(req: Request, res: Response) {
+  const { token } = deviceSchema.parse(req.body ?? {});
+  await removeDevice(BigInt(req.admin!.sub), token);
   res.status(204).send();
 }
 

@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { maskEmail } from "../auth/auth-code";
+import { pushActivity } from "./push-devices";
 
 export interface ActivityEntry {
   actorId: bigint;
@@ -12,14 +13,15 @@ export interface ActivityEntry {
   savingsGoalId?: bigint | null;
 }
 
-// Records what just happened. A history entry is never worth failing the
+// Records what just happened, and tells the phones of the people it concerns.
+// A history entry is never worth failing the
 // change it describes, so a problem writing it is only logged.
 export async function logActivity(entry: ActivityEntry) {
   const involved = [
     ...new Set(entry.involved.filter((id): id is bigint => id !== null && id !== undefined)),
   ];
   try {
-    await prisma.activityLog.create({
+    const { id } = await prisma.activityLog.create({
       data: {
         actorAdminUserId: entry.actorId,
         action: entry.action,
@@ -30,6 +32,9 @@ export async function logActivity(entry: ActivityEntry) {
         involvedAdminUserIds: involved,
       },
     });
+    await pushActivity({ id, actorId: entry.actorId, summary: entry.summary, involved }, async () =>
+      (await namesOf([entry.actorId]))(entry.actorId),
+    );
   } catch (error) {
     console.error(`Couldn't record activity "${entry.action}":`, error);
   }
