@@ -3,6 +3,7 @@ import { BadRequestError, ForbiddenError, HttpError } from "../../utils/httpErro
 import { isEmailEnabled } from "../../lib/email";
 import { formatAmount, logActivity, namesOf } from "./activity.service";
 import { noticeRecipients, sendNotices } from "./money-email";
+import { peopleWithPhones } from "./push-devices";
 
 // A nudge to someone who owes money, from the person they owe. One per pair
 // (and group) a day, so it stays a reminder and not spam.
@@ -27,9 +28,6 @@ export async function sendReminder(input: ReminderInput, admin: { id: bigint; is
     throw ForbiddenError("Only the person who's owed can send a reminder");
   }
   if (input.amountCents <= 0) throw BadRequestError("Nothing is owed between these two people");
-  if (!isEmailEnabled()) {
-    throw new HttpError(503, "Email isn't set up on the server yet, so this can't be sent.", "EMAIL_OFF");
-  }
   const last = await prisma.activityLog.findFirst({
     where: {
       action: "reminder.sent",
@@ -44,13 +42,28 @@ export async function sendReminder(input: ReminderInput, admin: { id: bigint; is
     const hours = Math.ceil(wait / (60 * 60 * 1000));
     throw BadRequestError(`They were reminded recently. You can remind them again in ${hours} hour${hours === 1 ? "" : "s"}.`);
   }
-  const [recipient] = await noticeRecipients([input.fromAdminUserId], input.toAdminUserId);
-  if (!recipient) throw BadRequestError("They have no email address, so they can't be reminded");
+  // On their phone if Pocket can reach it, else by email.
+  if ((await peopleWithPhones([input.fromAdminUserId])).size === 0) {
+    const [recipient] = await noticeRecipients([input.fromAdminUserId], input.toAdminUserId);
+    if (!recipient) {
+      throw BadRequestError("They don't have the Pocket app or an email address, so they can't be reminded");
+    }
+    if (!isEmailEnabled()) {
+      throw new HttpError(503, "Email isn't set up on the server yet, so this can't be sent.", "EMAIL_OFF");
+    }
+  }
 
   const name = await namesOf([input.fromAdminUserId, input.toAdminUserId, admin.id]);
   const amount = formatAmount(input.amountCents / 100);
   const owed = name(input.toAdminUserId);
   const where = input.group ? ` for ${input.group.name}` : " for daily splits";
+  await logActivity({
+    actorId: admin.id,
+    action: "reminder.sent",
+    summary: `Reminded ${name(input.fromAdminUserId)} about ${amount} owed to ${owed}${where}`,
+    involved: [input.fromAdminUserId, input.toAdminUserId],
+    expenseGroupId: input.group?.id ?? null,
+  });
   await sendNotices([input.fromAdminUserId], input.toAdminUserId, () => ({
     subject: `Reminder: ${amount} to ${owed}`,
     lines: [
@@ -61,11 +74,4 @@ export async function sendReminder(input: ReminderInput, admin: { id: bigint; is
     footer: "You're receiving this because someone you owe money to sent a reminder.",
     reference: `reminder-${input.group?.id ?? "daily"}-${input.fromAdminUserId}`,
   }));
-  await logActivity({
-    actorId: admin.id,
-    action: "reminder.sent",
-    summary: `Reminded ${name(input.fromAdminUserId)} about ${amount} owed to ${owed}${where}`,
-    involved: [input.fromAdminUserId, input.toAdminUserId],
-    expenseGroupId: input.group?.id ?? null,
-  });
 }

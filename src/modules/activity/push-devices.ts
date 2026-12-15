@@ -40,6 +40,31 @@ export function devicesInUse<T extends { adminUserId: bigint; sessionVersion: nu
   });
 }
 
+// The phones these people are signed in to Pocket on.
+async function phonesOf(people: bigint[]) {
+  if (!isFcmEnabled() || people.length === 0) return [];
+  const devices = await prisma.pushDevice.findMany({ where: { adminUserId: { in: people } } });
+  if (devices.length === 0) return [];
+  const accounts = await prisma.adminUser.findMany({
+    where: { id: { in: people } },
+    select: {
+      id: true,
+      isActive: true,
+      passwordHash: true,
+      sessionVersion: true,
+      hasExpensesAccess: true,
+      hasSavingsAccess: true,
+    },
+  });
+  return devicesInUse(devices, accounts);
+}
+
+// Which of these people get notifications on a phone, so needn't be emailed
+// the same thing (money-email.ts).
+export async function peopleWithPhones(people: bigint[]) {
+  return new Set((await phonesOf(people)).map((device) => device.adminUserId));
+}
+
 // Tells everyone concerned but whoever did it: the same as their bell shows
 // (listNotifications), worded the same. Never throws.
 export async function pushActivity(
@@ -50,20 +75,7 @@ export async function pushActivity(
   const people = entry.involved.filter((id) => id !== entry.actorId);
   if (people.length === 0) return;
   try {
-    const devices = await prisma.pushDevice.findMany({ where: { adminUserId: { in: people } } });
-    if (devices.length === 0) return;
-    const accounts = await prisma.adminUser.findMany({
-      where: { id: { in: people } },
-      select: {
-        id: true,
-        isActive: true,
-        passwordHash: true,
-        sessionVersion: true,
-        hasExpensesAccess: true,
-        hasSavingsAccess: true,
-      },
-    });
-    const tokens = devicesInUse(devices, accounts).map((device) => device.id);
+    const tokens = (await phonesOf(people)).map((device) => device.id);
     if (tokens.length === 0) return;
     const gone = await sendToPhones(tokens, {
       title: "Pocket",

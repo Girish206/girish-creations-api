@@ -453,7 +453,7 @@ async function recordContribution(
       change === "added"
         ? `Added ${amount}${whose} to ${goal.name}`
         : `Removed a contribution of ${amount}${whose} from ${goal.name}`,
-    involved: await peopleOnGoal(goal.id),
+    involved: [...(await peopleOnGoal(goal.id)), contribution.contributedByAdminUserId],
     savingsGoalId: goal.id,
   });
   if (!forSomeoneElse) return;

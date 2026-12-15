@@ -11,6 +11,7 @@ import {
   signOff,
 } from "../../lib/email-layout";
 import { prisma } from "../../lib/prisma";
+import { peopleWithPhones } from "./push-devices";
 
 export interface NoticeRecipient {
   id: bigint;
@@ -95,7 +96,9 @@ export async function noticeRecipients(ids: bigint[], exceptId: bigint): Promise
   );
 }
 
-// Lets people know about money that concerns them. A change has already been
+// Emails people about money that concerns them, but only those Pocket can't
+// notify on a phone: logActivity already told the rest there, so call that
+// first (it also forgets phones that no longer work). A change has already been
 // saved by now, so an email that can't go out is only logged.
 export async function sendNotices(
   ids: bigint[],
@@ -104,7 +107,9 @@ export async function sendNotices(
 ) {
   if (!isEmailEnabled()) return;
   try {
-    const recipients = await noticeRecipients(ids, exceptId);
+    const onPhone = await peopleWithPhones(ids);
+    const recipients = (await noticeRecipients(ids, exceptId)).filter((recipient) => !onPhone.has(recipient.id));
+    if (recipients.length === 0) return;
     const messages = recipients.flatMap((recipient) => {
       const notice = noticeFor(recipient);
       return notice ? [buildNoticeEmail(notice, recipient, env.pocketUrl)] : [];
