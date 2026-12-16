@@ -239,14 +239,26 @@ export async function listGroupExpenses(expenseGroupId: bigint, admin: Requestin
   });
 }
 
-// Whoever paid or logged an expense can change it. Someone who only shares it
-// can see it, but can't change what it cost or remove it.
+// Whoever paid or logged an expense can change it, and so can whoever created
+// the group it's in. Someone who only shares it can see it, but can't change
+// what it cost or remove it.
 export function mayChangeExpense(
-  expense: { paidByAdminUserId: bigint; createdByAdminUserId: bigint | null },
+  expense: {
+    paidByAdminUserId: bigint;
+    createdByAdminUserId: bigint | null;
+    expenseGroup: { createdByAdminUserId: bigint | null } | null;
+  },
   admin: RequestingAdmin,
 ) {
-  return admin.isSuperAdmin || expense.paidByAdminUserId === admin.id || expense.createdByAdminUserId === admin.id;
+  return (
+    admin.isSuperAdmin ||
+    expense.paidByAdminUserId === admin.id ||
+    expense.createdByAdminUserId === admin.id ||
+    expense.expenseGroup?.createdByAdminUserId === admin.id
+  );
 }
+
+const withGroupCreator = { expenseGroup: { select: { createdByAdminUserId: true } } } as const;
 
 // A closed trip/event group is settled — its expenses are frozen so the
 // settle-up balances can't silently change underneath everyone.
@@ -480,7 +492,7 @@ export async function createExpense(given: ExpenseInput, admin: RequestingAdmin)
 }
 
 export async function updateExpense(id: bigint, given: Partial<ExpenseInput>, admin: RequestingAdmin) {
-  const existing = await prisma.expense.findUnique({ where: { id } });
+  const existing = await prisma.expense.findUnique({ where: { id }, include: withGroupCreator });
   if (!existing) {
     throw NotFoundError("Expense not found");
   }
@@ -497,7 +509,7 @@ export async function updateExpense(id: bigint, given: Partial<ExpenseInput>, ad
     if (fitted !== nextGroup) input.expenseGroupId = fitted;
   }
   if (!mayChangeExpense(existing, admin)) {
-    throw ForbiddenError("Only the person who paid or logged this expense can change it");
+    throw ForbiddenError("Only the person who paid or logged this expense, or created its group, can change it");
   }
   const sharesBefore = await prisma.expenseSplitParticipant.findMany({
     where: { expenseId: id },
@@ -588,12 +600,12 @@ export async function updateExpense(id: bigint, given: Partial<ExpenseInput>, ad
 }
 
 export async function deleteExpense(id: bigint, admin: RequestingAdmin) {
-  const existing = await prisma.expense.findUnique({ where: { id } });
+  const existing = await prisma.expense.findUnique({ where: { id }, include: withGroupCreator });
   if (!existing) {
     throw NotFoundError("Expense not found");
   }
   if (!mayChangeExpense(existing, admin)) {
-    throw ForbiddenError("Only the person who paid or logged this expense can delete it");
+    throw ForbiddenError("Only the person who paid or logged this expense, or created its group, can delete it");
   }
   await assertGroupOpen(existing.expenseGroupId);
   const loaded = await loadExpense(id);

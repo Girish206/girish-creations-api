@@ -701,7 +701,8 @@ model ReleaseNote {
   date        String
   // e.g. "1.10.0"; none for a live (web) update.
   version     String?
-  // [{ kind: "new" | "improved" | "fixed", title, text }], in order; text may be "".
+  // [{ kind: "new" | "improved" | "fixed", title, text, imageUrl? }], in order;
+  // text may be "", imageUrl is a /api/files/<id> path.
   items       Json
   // Drafts are seen only by super admins, until published.
   isPublished Boolean  @default(true) @map("is_published")
